@@ -4,7 +4,8 @@ This clone is configured as Nemo for Avazbek only.
 
 ## What is configured
 
-- Telegram owner ID: `1965085976`
+- Telegram owner ID: `<OWNER_TELEGRAM_ID>` (placeholder: set `PYCLAUDIR_OWNER_ID` in `.env` and replace the same placeholder, plus `<CHANNEL_CHAT_ID>` and `<DISCUSSION_CHAT_ID>`, in `prompts/nemo-system.md`)
+- Voice/Telegram helpers read `NEMO_DEFAULT_CHAT_ID` and `NEMO_SERVER_IP` from the environment
 - Access policy: `owner_only`
 - Codex MCP: enabled through `codex mcp-server`
 - Prompt order: `prompts/nemo-system.md` -> `prompts/project.md`

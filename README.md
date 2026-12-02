@@ -1,96 +1,168 @@
 <p align="center">
-  <img src="assets/pyclaudir-logo.jpg" alt="pyclaudir" width="600">
+  <img src="assets/pyclaudir-logo.jpg" alt="pyclaudir" width="420">
 </p>
 
-<p align="center">
-  <b>pyclaudir</b> is a framework for running your own persistent AI companion on Telegram — one you fully own, control, can extend, one that learns from you.
-</p>
+# Nemo — voice + mobile extension of pyclaudir
 
----
+[![CI](https://github.com/khamidov17/pyclaudir-nemo/actions/workflows/ci.yml/badge.svg)](https://github.com/khamidov17/pyclaudir-nemo/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.11%2B-3776AB)
+![Flutter](https://img.shields.io/badge/flutter-android%20%7C%20ios-02569B)
 
-> **Try it live:** a running instance lives in the [@rustamz_workshop](https://t.me/rustamz_workshop) Telegram group — join and message Luna, assistant running on top of pyclaudir, to see it in action before you install.
+**A private, owner-only AI assistant you can talk to: Telegram text, a real-time voice session, and a Flutter phone app that lets the agent operate the phone.**
 
-**pyclaudir** runs a persistent AI assistant in your Telegram. Not a chatbot — an agent that has memory, runs scheduled tasks, can monitor things, and can be extended with any tool you wire up.
+> **Built on [pyclaudir](https://github.com/Rustam-Z/pyclaudir) by Rustam Zokirov** (MIT). The Telegram harness, Claude Code worker, MCP server, memory, reminders, skills and security rails are his work. This repository is a fork that adds a voice pipeline, a mobile app and a phone-control agent on top. See [What I added](#what-i-added) and [Credits](#credits).
 
-You own everything: the memory files, the skill playbooks, the MCP connections, the logs, the tokens. Nothing is routed through a third-party product. You can read every decision it made and change any rule from a DM.
+## What and why
 
-Out of the box it:
-- Stays in your group chat and joins conversations when it has something useful to say
-- Runs *self-reflection* — reviews what it got wrong and proposes new rules for your approval
-- Executes scheduled research tasks in background subagents while staying responsive to messages
-- Remembers context across restarts via file-based memory
+pyclaudir runs a persistent Claude Code agent behind a Telegram bot. Nemo extends that single text channel with two more: you can talk to the agent hands-free (wake word, streaming voice), and the agent can reach out to your phone (screenshots, taps, typing, opening apps) through an Android accessibility service. Everything is owner-only: messages from anyone else are dropped before they reach the database or the model.
 
-It is extendable: add MCPs to connect it to anything: GitHub, Jira, email, calendar, your own APIs. Add skills, build custom tools.
+## What I added
 
-Runs on a laptop or small VPS.
+Derived from the git history (15 commits by khamidov17, 2026-06-04 to 2026-06-07, on top of 126 upstream commits by Rustam Zokirov):
 
-The goal is a [Jarvis](https://www.youtube.com/watch?v=Qav7NJIsKL4&t=2s) — an AI that lives with you, monitors what matters, and acts on your behalf. pyclaudir is the foundation.
+- **Voice pipeline (`nemo-voice/`)** — an aiohttp/websockets server that bridges a browser or phone client to the Deepgram Voice Agent API (speech-to-text, LLM, text-to-speech in one streaming session), with barge-in, turn completion events, keep-alive, and a token-gated connection. Includes a small web client (`client/`) and a voice-side tool suite (`server/nemo_tools.py`).
+- **Flutter app (`nemo-app/`, Android and iOS targets)** — chat list and chat screens, pairing with the backend, on-device wake word ("nemo", "hey nemo"), push-to-talk and live voice chat screens, biometric lock, a panic button, a foreground service, and an in-app "check for updates" flow.
+- **Phone-control agent** — `pyclaudir/app_api.py` (authenticated FastAPI WebSocket bridge), `pyclaudir/phone_broker.py` (request/response correlation with per-command timeouts and a single control lease) and the `phone_action` MCP tool (`status`, `list_apps`, `screenshot`, `camera`, `ui_tree`, `tap`, `swipe`, `type`, `press`, `open`). The Android side is a Kotlin `AccessibilityService` plus method channels.
+- **Smart routing and voice I/O** — `nemo_router.py` (cheap intent routing before the full agent), `stt.py` (Groq Whisper transcription), `tts.py` (Gemini TTS with Edge TTS fallback), a `send_voice_message` tool.
+- **Prompting and engine fixes** — a trimmed Nemo system prompt (21.7 KB to 11.2 KB), bounded Claude Code session via compaction restore, app-origin reply routing.
+- **Tests and CI** — a GitHub Actions workflow that runs the full test suite; tests that need the `claude` CLI or a Playwright browser skip themselves when those are missing.
 
-## Quickstart (3 minutes)
+## Architecture
 
-If you don't know where to run, I recommend [Contabo](https://contabo.com/en/vps/) or [Hetzner](https://www.hetzner.com/cloud/).
- 
-Pre-requisite: 
-* Install Docker compose
-* Install Claude Code CLI. Login, you can use Claude Code subscription, or API
+```mermaid
+flowchart LR
+  subgraph Phone["nemo-app (Flutter)"]
+    WW["Wake word (on-device)"]
+    UI["Chat + voice UI"]
+    ACC["Kotlin AccessibilityService"]
+  end
+  subgraph Voice["nemo-voice server"]
+    VS["Voice session bridge"]
+  end
+  DG["Deepgram Voice Agent<br/>(STT + LLM + TTS)"]
+  subgraph Core["pyclaudir core"]
+    API["app_api (FastAPI WebSocket)"]
+    TG["Telegram listener"]
+    ENG["Engine + intent router"]
+    CC["Claude Code worker"]
+    MCP["MCP server + tools"]
+    BRK["Phone broker"]
+    DB[("SQLite + file memory")]
+  end
+  TGU["Telegram (owner only)"]
 
-**Instructions for running on Linux**
-```bash
-git clone https://github.com/Rustam-Z/pyclaudir && cd pyclaudir
-
-cp .env.example .env && nano .env
-#   set TELEGRAM_BOT_TOKEN  (create a bot in @BotFather and copy its token here)
-#   set PYCLAUDIR_OWNER_ID  (your numeric Telegram user id, from @userinfobot)
-#   update if necessary: PYCLAUDIR_MODEL and PYCLAUDIR_EFFORT
-
-cp access.json.example access.json
-#   give access to extra DMs and groups, you can use /access and /deny commands after bot started to update the list
-
-cp plugins.json.example plugins.json && nano plugins.json
-#   single source of truth for the bot's capability surface — see below
-
-cp prompts/project.md.example prompts/project.md && nano prompts/project.md
-#   set bot name, language, personality
-
-docker compose up -d --build                                              # build and run, wait for "pyclaudir is live"
-docker compose logs -f                                                    # [optional] monitor logs
-docker compose exec pyclaudir python -m pyclaudir.scripts.trace --follow  # [optional] monitor Claude Code I/O logs
+  WW --> UI
+  UI <-- "audio / events" --> VS
+  VS <--> DG
+  UI <-- "chat + actions (token)" --> API
+  TGU <--> TG
+  TG --> ENG
+  API --> ENG
+  ENG --> CC
+  CC <--> MCP
+  MCP --> BRK
+  BRK <--> API
+  API <-. "tap / screenshot / type" .-> ACC
+  ENG --> DB
 ```
 
-DM your bot. It replies.
+Voice turn: the app streams 16 kHz PCM to the voice server, which relays it to Deepgram and sends synthesized audio and transcripts back. Text and agent work go over the app WebSocket into the same engine that serves Telegram. When the agent calls the `phone_action` tool, the broker sends the command to the paired phone and waits for the result.
 
-**On macOS with Docker?** macOS stores your `claude login` token in the Keychain, which the container can't read. See [docs/deployment.md](docs/deployment.md#macos-docker-credentials).
+## Tech stack
 
-**On Windows with Docker?** Preferably use Linux. For windows. [WSL](https://docs.microsoft.com/en-us/windows/wsl), but make sure you logged in to Claude Code inside WSL, so that there is `~/.claude/.credentials.json`.
+- Backend: Python 3.11+, python-telegram-bot, Starlette/FastAPI + uvicorn, aiosqlite, Pydantic, MCP SDK, Claude Code CLI as the agent runtime
+- Voice: aiohttp, websockets, Deepgram Voice Agent API; optional Groq Whisper and Gemini/Edge TTS on the Telegram path
+- Mobile: Flutter/Dart (speech_to_text, record, just_audio, web_socket_channel, local_auth, flutter_secure_storage), Kotlin accessibility service
+- Tooling: uv, pytest, Docker Compose, GitHub Actions
 
-**No Docker?** You need Python 3.11+ and the Claude Code CLI (`claude --version`).
+## Quickstart
+
+Prerequisites: Python 3.11+, [uv](https://docs.astral.sh/uv/), the Claude Code CLI logged in (`claude --version`), a Telegram bot token from @BotFather.
+
+```bash
+git clone https://github.com/khamidov17/pyclaudir-nemo && cd pyclaudir-nemo
+cp .env.example .env            # fill in the variables below
+cp access.json.example access.json
+cp plugins.json.example plugins.json
+cp prompts/project.md.example prompts/project.md
+uv sync --extra dev
+uv run python -m pyclaudir      # wait for "pyclaudir is live"
+```
+
+Or with Docker: `docker compose up -d --build`. Owner-specific values for the Nemo prompt (owner ID, channel IDs) are placeholders: see [NEMO_SETUP.md](NEMO_SETUP.md).
+
+### Environment variables
+
+| Variable | Used by | Notes |
+|---|---|---|
+| `TELEGRAM_BOT_TOKEN` | core | from @BotFather |
+| `PYCLAUDIR_OWNER_ID` | core | your numeric Telegram user id |
+| `PYCLAUDIR_MODEL`, `PYCLAUDIR_EFFORT` | core | model and effort for the Claude Code worker |
+| `NEMO_APP_TOKEN` | app bridge | shared secret for the phone app; unset disables the bridge |
+| `NEMO_APP_PORT` | app bridge | default `8765` |
+| `GROQ_API_KEY` | STT | optional, Whisper transcription of voice notes |
+| `GEMINI_API_KEY` | TTS | optional, falls back to Edge TTS |
+| `DEEPGRAM_API_KEY` | voice server | required for the voice session |
+| `VOICE_PORT`, `VOICE_HTTP_PORT` | voice server | defaults `3002` and `3001` |
+| `NEMO_DEFAULT_CHAT_ID` | voice tools | your Telegram chat id (default `0`) |
+
+See `nemo-voice/server/.env.example` for the full voice list.
+
+### Voice server
+
+```bash
+cd nemo-voice/server
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env            # set DEEPGRAM_API_KEY and the rest
+./start_servers.sh
+```
+
+### Mobile app
+
+```bash
+cd nemo-app
+flutter pub get
+flutter run                     # or: ../scripts/build_apk.sh
+```
+
+Pair the app with your backend URL and `NEMO_APP_TOKEN` on the pairing screen. Phone control on Android requires enabling the Nemo accessibility service in system settings.
+
+## Testing
 
 ```bash
 uv sync --extra dev
-uv run python -m pyclaudir                                               # run, wait for "pyclaudir is live"
-uv run python -m pyclaudir.scripts.trace --follow                        # [optional] monitor, Claude Code I/O logs
+uv run pytest -q
 ```
 
-## What you can do with it
+CI runs this on every push and pull request. Tests that need the `claude` CLI or a Playwright browser are skipped automatically when those are unavailable. The voice server and Flutter app have no automated tests yet.
 
-Use as a **personal assistant.** Set reminders, take notes, ask it to research things and report back. It remembers context across restarts. Every day it reviews its own behavior and proposes improvements — you approve, it learns.
+## Project structure
 
-Use as a **team companion.** Drop it in a group chat. It tracks conversations, answers questions, and stays quiet when it has nothing useful to add. Ask it to summarize the last 24 hours, create a GitHub issue from a bug you described, or watch a repo and notify the team when something ships. Or review code, or write code, or create a bug report.
+```
+pyclaudir/            core harness (engine, MCP server, tools, Telegram I/O)
+  app_api.py          phone app WebSocket bridge          [Nemo]
+  phone_broker.py     phone command broker                [Nemo]
+  nemo_router.py      intent routing                      [Nemo]
+  stt.py / tts.py     speech-to-text / text-to-speech     [Nemo]
+  tools/phone_action.py   phone control MCP tool          [Nemo]
+nemo-voice/           Deepgram voice session server + web client   [Nemo]
+nemo-app/             Flutter app + Kotlin accessibility service   [Nemo]
+prompts/              system prompt (nemo-system.md) and project overlay
+skills/               operator playbooks
+docs/                 upstream manuals (deployment, tools, architecture)
+tests/                pytest suite
+```
 
-Use as an **automation layer.** Wire up MCPs and schedule agents to do real work while you sleep — fetch news, check deploys, monitor competitors, draft reports. Results land in Telegram when they're ready.
+## Roadmap
 
-### Try saying
+- Automated tests for the voice server and the Flutter app
+- Refresh `nemo-voice/README.md` (it still describes the original Google ADK template)
+- Narrow the app API CORS policy and add per-device tokens
+- Demo recording of a voice session and a phone-control run
 
-- *"hey reschedule the meeting, and message X"*
-- *"read the last 24h of our team chat and DM me a 5-bullet status."* — uses `set_reminder` + `query_db` + `send_message`. Ships on by default.
-- *"pull the top AI stories from Hacker News and send me a briefing"* — `WebFetch` + `WebSearch`, default tools.
-- *"watch https://example.com/changelog hourly and ping me the moment a new entry mentions 'pricing'."* — cron `set_reminder` + `WebFetch`. Diff state lives in a memory file.
-- *"review this week's git log on `~/code/myapp` and open a PR if the README has drifted."* — needs `tool_groups.bash: true` and `tool_groups.code: true` in `plugins.json`, plus `GITHUB_PERSONAL_ACCESS_TOKEN` in `.env` for the PR.
-- *"every morning at 7am, DM me my Jira tickets due this week, grouped by project."* — needs `JIRA_*` env vars.
-
-<!-- TODO: 30s GIF demo for the README header once we have one -->
-
-## Configuration
+## Configuration (inherited from pyclaudir)
 
 > **This README is the high-level intro.** Deeper material lives in
 > [docs/](docs/) — full technical manual, deployment walkthrough, tools
@@ -217,44 +289,16 @@ Details: [docs/documentation.md](docs/documentation.md).
 
 Per-tool descriptions, the `plugins.json` schema, and how to add a new MCP / disable a built-in tool / hide a skill: [docs/tools.md](docs/tools.md).
 
-## Architecture
-
-```
-Telegram  →  Engine (buffer + debounce)  →  Claude worker  →  claude process
-                       │                                            │
-                       ▼                                            ▼
-                    SQLite                                   Local MCP server
-```
-
-- **Telegram listener** reads messages, saves them to SQLite, hands
-  them off.
-- **Engine** bundles messages that arrive close together. If a new
-  one arrives while Claude is mid-reply, it's injected into the
-  running turn.
-- **Claude worker** runs the `claude` subprocess and restarts it on
-  crash.
-- **MCP server** auto-loads every tool in
-  [pyclaudir/tools/](pyclaudir/tools/).
-
-The engine handles **one turn at a time**. A long task in chat A
-delays chat B until it finishes. Fine for one user; for busy setups,
-run a separate bot per chat group.
-
-The system prompt is two files: [prompts/system.md](prompts/system.md)
-(generic pyclaudir behaviour, shipped) and `prompts/project.md`
-(your overlay — gitignored, copy from
-[prompts/project.md.example](prompts/project.md.example)).
-
 ## Security
 
-The bot is public-facing and the security model is enforced in code, not by hope — see [Security model](docs/documentation.md#security-model) for the full list of rails and [docs/tools.md](docs/tools.md) for the per-tool surface.
-
-## Contributing
-
-Issues and PRs welcome.
-
-Architecture deep-dive before bigger changes: [docs/documentation.md](docs/documentation.md).
+Owner-only access policy; unauthorized users are dropped before persistence, memory, or model calls. The app bridge requires a shared token; keep it, your API keys and `.env` out of version control. Phone control grants the agent real control of the device, so only pair a phone you are willing to hand to it. Upstream security rails are described in [docs/documentation.md](docs/documentation.md#security-model).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The original copyright notice of Rustam Zokirov is retained.
+
+## Credits
+
+- **[pyclaudir](https://github.com/Rustam-Z/pyclaudir)** by Rustam Zokirov, the foundation of this project (MIT).
+- Voice server scaffold adapted from a Google ADK streaming sample, now backed by the Deepgram Voice Agent API.
+- Nemo extensions by [khamidov17](https://github.com/khamidov17).

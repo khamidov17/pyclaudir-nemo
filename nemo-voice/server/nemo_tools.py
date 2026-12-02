@@ -31,7 +31,7 @@ DATA_DIR = os.environ.get(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "data", "prod")
 )
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-DEFAULT_CHAT_ID = int(os.environ.get("NEMO_DEFAULT_CHAT_ID", "1965085976"))
+DEFAULT_CHAT_ID = int(os.environ.get("NEMO_DEFAULT_CHAT_ID", "0"))
 
 MEMORIES_DIR = os.path.join(DATA_DIR, "memories")
 DATABASE_PATH = os.path.join(DATA_DIR, "database.db")

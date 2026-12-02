@@ -17,7 +17,7 @@ class PairingScreen extends StatefulWidget {
 }
 
 class _PairingScreenState extends State<PairingScreen> {
-  final _urlCtrl = TextEditingController(text: 'ws://165.140.240.169:8765');
+  final _urlCtrl = TextEditingController(text: '');
   final _tokenCtrl = TextEditingController();
   bool _saving = false;
   String? _error;

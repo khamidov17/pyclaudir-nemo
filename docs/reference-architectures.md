@@ -180,7 +180,7 @@ In pyclaudir: **only Nodira is implemented**. Mirzo and Dilya are future work. T
 
 From the shutdown log:
 ```xml
-<msg id="-22" chat="-1003648834056" user="-1" name="reminder" time="2026-02-22 00:53:12Z">
+<msg id="-22" chat="-100XXXXXXXXXX" user="-1" name="reminder" time="2026-02-22 00:53:12Z">
 🛑 T-0 SHUTDOWN SEQUENCE. Execute now: ...
 </msg>
 ```
@@ -211,7 +211,7 @@ Same XML format pyclaudir uses (we copied it):
 
 Reactions:
 ```xml
-<reaction msg="8414" user="Turayev_Temur" emoji="[custom:5456441785595206330]"/>
+<reaction msg="8414" user="example_user" emoji="[custom:5456441785595206330]"/>
 ```
 
 ### Database

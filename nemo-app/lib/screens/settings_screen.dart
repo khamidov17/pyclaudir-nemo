@@ -99,7 +99,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _field(
             controller: _urlController,
             label: 'Server URL',
-            hint: 'ws://165.140.240.169:8765',
+            hint: 'ws://your-server:8765',
             helper: 'Local: ws://IP:8765  •  VPS: ws://IP:8765',
           ),
           const SizedBox(height: 16),

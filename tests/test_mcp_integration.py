@@ -126,7 +126,7 @@ def test_http_transport_lists_deepwiki_tools(deepwiki_config: Path) -> None:
         "commentary.",
     )
     for tool in (
-        "mcp__deepwiki__ask_question",
+        "mcp__deepwiki__ask_wiki_question",
         "mcp__deepwiki__read_wiki_contents",
         "mcp__deepwiki__read_wiki_structure",
     ):

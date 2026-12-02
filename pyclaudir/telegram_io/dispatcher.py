@@ -199,7 +199,7 @@ class TelegramDispatcher:
         if not self._is_owner(update):
             return
         import os
-        server_ip = os.environ.get("NEMO_SERVER_IP", "165.140.240.169")
+        server_ip = os.environ.get("NEMO_SERVER_IP", "127.0.0.1")
         voice_url = f"http://{server_ip}:3001"
         from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
         keyboard = InlineKeyboardMarkup([[
